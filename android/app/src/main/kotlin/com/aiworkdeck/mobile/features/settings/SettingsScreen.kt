@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aiworkdeck.contract.ContractBrand
 import com.aiworkdeck.contract.ContractCapabilities
 import com.aiworkdeck.mobile.AppModel
 import com.aiworkdeck.mobile.BuildConfig
@@ -86,7 +87,10 @@ import kotlinx.coroutines.launch
 /** 用量读不到时的占位。一条「—」比一行报错更符合这行信息的分量。 */
 private const val DASH = "—"
 
-private const val HELP_EMAIL = "hi@aiworkdeck.com"
+private const val HELP_EMAIL = ContractBrand.supportEmail
+
+/** 包晴天 accounts recharge only in the 包晴天 app; a switch of the brand. */
+private fun rechargesInBqt(billingLine: String?): Boolean = ContractBrand.bqtRechargeHint && billingLine == "bqt"
 
 /**
  * 本端的充值通道，唯一来源是 contract/capabilities.json。当前是 "external"：还没接通支付，
@@ -132,7 +136,7 @@ fun SettingsScreen(model: AppModel, onClose: () -> Unit, onOpen: (com.aiworkdeck
     // 充值确认到账后 +1：重拉余额、重建后付费段（欠款随之刷新）
     var billingReload by remember { mutableStateOf(0) }
     val canPlayRecharge = showsPlayRecharge(BuildConfig.FLAVOR, region) &&
-        balance?.billingLine != "bqt" &&
+        !rechargesInBqt(balance?.billingLine) &&
         balanceKind != EnvelopeKind.DISABLED &&
         balanceKind != EnvelopeKind.REVIEW_ACCOUNT
     val openRecharge = {
@@ -140,7 +144,7 @@ fun SettingsScreen(model: AppModel, onClose: () -> Unit, onOpen: (com.aiworkdeck
             playRechargeOpen = true
         } else if (BuildConfig.FLAVOR != "intl") {
             // 余额没拉到时不知道是不是包晴天律师（只能在包晴天 App 充值），宁可只给说明也不放真实扣款入口
-            if (balance != null && balance?.billingLine != "bqt" &&
+            if (balance != null && !rechargesInBqt(balance?.billingLine) &&
                 wxpayAppEnabled(BuildConfig.FLAVOR, region, BuildConfig.WXPAY_APP_ID, WxPayChannel.serverUnavailable, balanceKind)) {
                 rechargeOpen = true
             } else {
@@ -221,14 +225,14 @@ fun SettingsScreen(model: AppModel, onClose: () -> Unit, onOpen: (com.aiworkdeck
                 // 国际站计费未开通（dev-board#664）时整组不出现。
                 if (region.showsBilling) {
                     val showRecharge = canPlayRecharge || (
-                        balance?.billingLine != "bqt" && showsExternalRecharge(BuildConfig.FLAVOR, region, RECHARGE_CHANNEL)
+                        !rechargesInBqt(balance?.billingLine) && showsExternalRecharge(BuildConfig.FLAVOR, region, RECHARGE_CHANNEL)
                     )
                     val amount = balance?.takeIf { !hideBalanceRow }?.let { balanceCaption(it, null) }
                     val failure = balanceErrorKey?.takeIf { !hideBalanceRow && balance == null }?.let { tr(it) }
                         ?: tr("recharge.openHint").takeIf { showRecharge && balanceNotConnected }
                     val sub = balance?.subscription?.takeIf { it.active }
                     // 包晴天律师只在包晴天 App 充值：收起充值与后付费段，只留一句去哪里充。
-                    val bqt = balance?.billingLine == "bqt"
+                    val bqt = rechargesInBqt(balance?.billingLine)
                     GroupedSection {
                         if (!hideBalanceRow || showRecharge) row {
                             BalanceBlock(amount, failure, if (showRecharge) openRecharge else null)
@@ -280,14 +284,10 @@ fun SettingsScreen(model: AppModel, onClose: () -> Unit, onOpen: (com.aiworkdeck
                         ValueRow(tr("backup.title"), backupEnabled?.let { tr(if (it) "backup.enabled" else "backup.disabled") },
                             onClick = { onOpen(com.aiworkdeck.mobile.Overlay.Backup) })
                     }
-                    // 不计费区域也照旧渲染后付费段（它自己决定显示什么），参数不变。
-                    if (!region.showsBilling) row {
-                        PostpaidSection(canRepay = showsExternalRecharge(BuildConfig.FLAVOR, region, RECHARGE_CHANNEL), repay = openRecharge)
-                    }
                 }
 
                 // Firm review: a lawyer joins the firm's portal here; the Reviews tab appears once approved (iOS SettingsView).
-                if (BuildConfig.FIRM_REVIEW) {
+                if (BuildConfig.FIRM_REVIEW && ContractBrand.firmPortals.isNotEmpty()) {
                     val firm = com.aiworkdeck.mobile.services.ServiceLocator.firm
                     val firmLinks by firm.overview.collectAsState(initial = emptyList())
                     LaunchedEffect(Unit) { if (firm.scope == null) firm.restore() }
@@ -327,8 +327,8 @@ fun SettingsScreen(model: AppModel, onClose: () -> Unit, onOpen: (com.aiworkdeck
                     row { ValueRow(tr("settings.version"), BuildConfig.VERSION_NAME, onClick = { showDiagnostics = true }, chevron = false) }
                     row { ValueRow(tr("settings.help"), HELP_EMAIL, onClick = { uriHandler.openUri("mailto:$HELP_EMAIL") }, valueColor = Tk.L.accentText, chevron = false) }
                     row { ValueRow(tr("privacy.policy"), onClick = { uriHandler.openUri(mobilePrivacyUrl(BuildConfig.FLAVOR)) }) }
-                    if (BuildConfig.FLAVOR == "cn") row {
-                        ValueRow(ContractCapabilities.androidAppFiling, onClick = { uriHandler.openUri("https://beian.miit.gov.cn/") })
+                    if (BuildConfig.FLAVOR == "cn" && ContractBrand.appFiling.isNotEmpty()) row {
+                        ValueRow(ContractBrand.appFiling, onClick = { uriHandler.openUri("https://beian.miit.gov.cn/") })
                     }
                 }
 

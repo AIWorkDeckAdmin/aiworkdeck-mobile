@@ -1,4 +1,4 @@
-import { ContractLocale, ContractStrings, SUPPORTED_LOCALES } from 'contract'
+import { BRAND_DEFAULT_LOCALE, BRAND_TOKENS, ContractLocale, ContractStrings, SUPPORTED_LOCALES } from 'contract'
 
 export const LOCALE_ZH: string = 'zh-Hans'
 export const LOCALE_EN: string = 'en'
@@ -22,10 +22,17 @@ export class L10n {
     return SUPPORTED_LOCALES
   }
 
+  /** A language this brand offers: the wanted one, else the fallback, else the brand's default. */
+  static offered(wanted: string, fallback: string): string {
+    if (SUPPORTED_LOCALES.some((l: ContractLocale): boolean => l.code === wanted)) return wanted
+    if (SUPPORTED_LOCALES.some((l: ContractLocale): boolean => l.code === fallback)) return fallback
+    return BRAND_DEFAULT_LOCALE
+  }
+
   static normalize(raw: string | null, fallback: string = LOCALE_ZH): string {
-    if (raw === null) return fallback
+    if (raw === null) return L10n.offered(fallback, fallback)
     const trimmed: string = raw.trim()
-    if (trimmed.length === 0) return fallback
+    if (trimmed.length === 0) return L10n.offered(fallback, fallback)
     for (let i: number = 0; i < SUPPORTED_LOCALES.length; i++) {
       if (SUPPORTED_LOCALES[i].code === trimmed) return SUPPORTED_LOCALES[i].code
     }
@@ -37,19 +44,19 @@ export class L10n {
       }
     }
     if (norm.startsWith('zh-hant') || norm === 'zh-tw' || norm === 'zh-hk' || norm === 'zh-mo') {
-      return 'zh-Hant'
+      return L10n.offered('zh-Hant', fallback)
     }
-    if (norm.startsWith('zh')) return LOCALE_ZH
-    if (norm.startsWith('pt')) return 'pt-BR'
+    if (norm.startsWith('zh')) return L10n.offered(LOCALE_ZH, fallback)
+    if (norm.startsWith('pt')) return L10n.offered('pt-BR', fallback)
     const parts: string[] = norm.split('-')
     const primary: string = parts.length > 0 ? parts[0] : ''
-    if (primary === 'in') return 'id'
+    if (primary === 'in') return L10n.offered('id', fallback)
     for (let i: number = 0; i < SUPPORTED_LOCALES.length; i++) {
       if (SUPPORTED_LOCALES[i].code.toLowerCase() === primary) {
         return SUPPORTED_LOCALES[i].code
       }
     }
-    return fallback
+    return L10n.offered(fallback, fallback)
   }
 
   static wireCode(loc: string = L10n.locale): string {
@@ -101,6 +108,22 @@ export class L10n {
 }
 
 /**
+ * Puts the brand's name and addresses in place of `[[brand]]` and the other tokens. Runs before the {x} values go in,
+ * so text a user typed is never touched.
+ */
+function withBrand(text: string, locale: string): string {
+  if (text.indexOf('[[') < 0) return text
+  const own: Record<string, string> | undefined = BRAND_TOKENS[locale]
+  const tokens: Record<string, string> = own !== undefined ? own : BRAND_TOKENS[BRAND_DEFAULT_LOCALE]
+  const names: string[] = Object.keys(tokens)
+  let out: string = text
+  for (let i: number = 0; i < names.length; i++) {
+    out = out.split('[[' + names[i] + ']]').join(tokens[names[i]])
+  }
+  return out
+}
+
+/**
  * 按指定语言查词典。
  * 回退顺序：requested → (zh-Hant → zh-Hans) → en → zh-Hans → key。
  * 占位形如 {n}，按 vars 的键逐个替换。
@@ -120,6 +143,7 @@ export function trIn(locale: string, key: string, vars?: Record<string, string |
       s = entry[LOCALE_ZH]
     }
   }
+  s = withBrand(s, locale)
   if (vars !== undefined) {
     const names: string[] = Object.keys(vars)
     for (let i: number = 0; i < names.length; i++) {

@@ -111,8 +111,8 @@ struct SettingsView: View {
                                 showBackup = true
                             }
                             .accessibilityIdentifier("settings.backup")
-                            // 不计费区域也照旧渲染后付费段（它自己决定显示什么），只是不给还款入口。
-                            if !AccountRegion.current.billingEnabled {
+                            // 品牌关掉充值与订阅时不出现。不计费区域也照旧渲染后付费段（它自己决定显示什么），只是不给还款入口。
+                            if !AccountRegion.current.billingEnabled && ContractBrand.recharge {
                                 PostpaidSection(canRepay: false, repay: {})
                             }
                         }
@@ -120,9 +120,11 @@ struct SettingsView: View {
                     }
 
                     // Firm review: a lawyer joins the firm's portal here; the Reviews tab appears once approved.
-                    GroupedSection(label: tr("firm.tab")) {
-                        NavRow(title: tr("firm.settings.title"), value: firmStatus) { showFirm = true }
-                            .accessibilityIdentifier("settings.firm")
+                    if !ContractBrand.firmPortals.isEmpty {
+                        GroupedSection(label: tr("firm.tab")) {
+                            NavRow(title: tr("firm.settings.title"), value: firmStatus) { showFirm = true }
+                                .accessibilityIdentifier("settings.firm")
+                        }
                     }
 
                     // 本地原图不是开关，是一条说明：放成这一组的脚注，不和开关长得一样。
@@ -192,8 +194,8 @@ struct SettingsView: View {
                         .buttonStyle(RowPressStyle())
                         .accessibilityIdentifier("settings.about")
                         .rowSeparator()
-                        Link(destination: URL(string: "mailto:hi@aiworkdeck.com")!) {
-                            RowLabel(title: tr("settings.help"), value: "hi@aiworkdeck.com", valueColor: T.LD.accentText)
+                        Link(destination: URL(string: "mailto:" + ContractBrand.supportEmail)!) {
+                            RowLabel(title: tr("settings.help"), value: ContractBrand.supportEmail, valueColor: T.LD.accentText)
                         }
                         .buttonStyle(RowPressStyle())
                         .rowSeparator()
@@ -505,7 +507,7 @@ struct SettingsView: View {
     }
 
     private var isBqt: Bool {
-        if case .ok(let b) = balanceState { return b.billingLine == "bqt" }
+        if case .ok(let b) = balanceState { return ContractBrand.bqtRechargeHint && b.billingLine == "bqt" }
         return false
     }
 
